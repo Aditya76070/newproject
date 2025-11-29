@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetRunner: The Breach</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #000;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* CRT Effect */
+        .crt-effect {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.15),
+                rgba(0, 0, 0, 0.15) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+            background-size: 100% 4px;
+            animation: flicker 0.15s infinite alternate;
+            mix-blend-mode: multiply;
+            opacity: 0.3;
+        }
+
+        @keyframes flicker {
+            0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
+                opacity: 0.3;
+            }
+            20%, 24%, 55% {
+                opacity: 0.1;
+            }
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            z-index: 10;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #00ff00;
+            margin-bottom: 20px;
+        }
+
+        .connection-status {
+            font-size: 1.2em;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .user-info {
+            font-size: 1.2em;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .game-display {
+            flex: 1;
+            background-color: rgba(0, 0, 0, 0.7);
+            border: 1px solid #00ff00;
+            padding: 20px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            font-family: 'VT323', monospace;
+            font-size: 1.2em;
+            line-height: 1.5;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+        }
+
+        .input-container {
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            border: 1px solid #00ff00;
+            background-color: rgba(0, 0, 0, 0.8);
+        }
+
+        .prompt {
+            margin-right: 10px;
+            font-family: 'VT323', monospace;
+            font-size: 1.2em;
+        }
+
+        #command-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: #00ff00;
+            font-family: 'VT323', monospace;
+            font-size: 1.2em;
+            outline: none;
+            caret-shape: block;
+        }
+
+        .command-output {
+            margin-bottom: 10px;
+            white-space: pre-wrap;
+        }
+
+        .input-line {
+            display: flex;
+            align-items: center;
+        }
+
+        .cursor {
+            display: inline-block;
+            width: 8px;
+            height: 1.2em;
+            background-color: #00ff00;
+            margin-left: 4px;
+            animation: blink 1s infinite;
+            vertical-align: middle;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        .level-title {
+            color: #00ff00;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            font-size: 1.4em;
+        }
+
+        .story-text {
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+
+        .puzzle-data {
+            background-color: rgba(0, 50, 0, 0.5);
+            padding: 10px;
+            margin: 10px 0;
+            border-left: 2px solid #00ff00;
+            font-family: 'Courier New', monospace;
+            word-break: break-all;
+        }
+
+        .success {
+            color: #00ff00;
+        }
+
+        .error {
+            color: #ff5555;
+        }
+
+        .hint {
+            color: #ffff00;
+        }
+
+        .command {
+            color: #55ffff;
+        }
+
+        .system-message {
+            color: #ff55ff;
+        }
+    </style>
+</head>
+<body>
+    <div class="crt-effect"></div>
+    
+    <div class="container">
+        <div class="header">
+            <div class="connection-status">CONNECTION: SECURE</div>
+            <div class="user-info">USER: DETECTIVE_01</div>
+        </div>
+        
+        <div id="game-display" class="game-display">
+            <div class="command-output">Initializing NetRunner terminal...</div>
+            <div class="command-output">Accessing underground network...</div>
+            <div class="command-output">Welcome, Detective. Your mission begins now.</div>
+            <div class="command-output">Type 'help' for available commands.</div>
+        </div>
+        
+        <div class="input-container">
+            <div class="prompt">> </div>
+            <input type="text" id="command-input" autofocus>
+            <span class="cursor"></span>
+        </div>
+    </div>
+
+    <script>
+        // Game state management
+        class Game {
+            constructor() {
+                this.currentLevel = 0;
+                this.playerName = "DETECTIVE_01";
+                this.gameStatus = "playing"; // playing, won, lost
+                this.score = 0;
+                this.hintsUsed = 0;
+                this.levels = this.initializeLevels();
+                this.commandHistory = [];
+                this.historyIndex = -1;
+                
+                this.gameDisplay = document.getElementById('game-display');
+                this.commandInput = document.getElementById('command-input');
+                
+                this.commandParser = new CommandParser(this);
+                this.levelManager = new LevelManager(this);
+                
+                this.initializeGame();
+            }
+            
+            initializeGame() {
+                this.displayMessage("NetRunner: The Breach - Terminal Interface");
+                this.displayMessage("===============================");
+                this.displayMessage("Initializing secure connection...");
+                this.displayMessage("Accessing underground network...");
+                this.displayMessage("Welcome, Detective. Your mission begins now.");
+                this.displayMessage("Type 'help' for available commands.");
+                this.displayMessage("");
+                
+                this.loadLevel(0);
+            }
+            
+            loadLevel(levelIndex) {
+                if (levelIndex >= this.levels.length) {
+                    this.gameStatus = "won";
+                    this.displayMessage("CONGRATULATIONS! You have completed all levels!");
+                    this.displayMessage("The network is secure... for now.");
+                    return;
+                }
+                
+                this.currentLevel = levelIndex;
+                const level = this.levels[levelIndex];
+                
+                this.displayMessage("");
+                this.displayMessage(`LEVEL ${level.id}: ${level.title}`, "level-title");
+                this.displayMessage(level.story, "story-text");
+                
+                if (level.puzzle_data) {
+                    this.displayMessage("Puzzle Data:", "system-message");
+                    this.displayMessage(level.puzzle_data, "puzzle-data");
+                }
+                
+                this.displayMessage("");
+                this.displayPrompt();
+            }
+            
+            displayMessage(text, className = "") {
+                const outputDiv = document.createElement('div');
+                outputDiv.className = `command-output ${className}`;
+                outputDiv.textContent = text;
+                this.gameDisplay.appendChild(outputDiv);
+                this.gameDisplay.scrollTop = this.gameDisplay.scrollHeight;
+            }
+            
+            displayPrompt() {
+                const promptDiv = document.createElement('div');
+                promptDiv.className = 'input-line';
+                promptDiv.innerHTML = `> <span id="current-input">${this.commandInput.value}</span><span class="cursor"></span>`;
+                this.gameDisplay.appendChild(promptDiv);
+                this.gameDisplay.scrollTop = this.gameDisplay.scrollHeight;
+            }
+            
+            processCommand(input) {
+                this.commandHistory.push(input);
+                this.historyIndex = this.commandHistory.length;
+                
+                const outputDiv = document.createElement('div');
+                outputDiv.className = 'command-output';
+                outputDiv.innerHTML = `> ${input}`;
+                this.gameDisplay.appendChild(outputDiv);
+                
+                this.commandParser.parse(input);
+                
+                this.gameDisplay.scrollTop = this.gameDisplay.scrollHeight;
+            }
+            
+            submitAnswer(answer) {
+                const level = this.levels[this.currentLevel];
+                
+                if (answer.toLowerCase() === level.solution.toLowerCase()) {
+                    this.score += 100 - (this.hintsUsed * 10);
+                    this.displayMessage(`SUCCESS! Level ${level.id} completed.`, "success");
+                    this.displayMessage(`Score: ${this.score}`, "system-message");
+                    this.currentLevel++;
+                    
+                    if (this.currentLevel < this.levels.length) {
+                        setTimeout(() => {
+                            this.loadLevel(this.currentLevel);
+                        }, 1500);
+                    } else {
+                        this.gameStatus = "won";
+                        this.displayMessage("CONGRATULATIONS! You have completed all levels!", "success");
+                        this.displayMessage("The network is secure... for now.", "system-message");
+                    }
+                } else {
+                    this.displayMessage("INCORRECT ANSWER. Try again.", "error");
+                    this.displayPrompt();
+                }
+            }
+            
+            getHint() {
+                const level = this.levels[this.currentLevel];
+                this.hintsUsed++;
+                this.displayMessage(`HINT: ${level.hint}`, "hint");
+                this.displayPrompt();
+            }
+            
+            initializeLevels() {
+                // Define the first 10 levels as per requirements
+                return [
+                    {
+                        id: 1,
+                        title: "The Awakening",
+                        story: "Wake up, Detective. We found a locked file on a burner server. The data is encoded in Base64. Decode it to find the first clue.",
+                        type: "cryptography",
+                        puzzle_data: "V0FLRV9VUF9ORU8=",
+                        encryption_method: "base64",
+                        hint: "This looks like standard Base64 encoding. Use the 'decrypt' command with 'base64' method.",
+                        solution: "WAKE_UP_NEO"
+                    },
+                    {
+                        id: 2,
+                        title: "Digital Bits",
+                        story: "A binary sequence was intercepted from the target server. Convert it to ASCII to reveal the message.",
+                        type: "cryptography",
+                        puzzle_data: "01010111 01100101 01101100 01100011 01101111 01101101 01100101",
+                        encryption_method: "binary",
+                        hint: "Each 8-bit group represents an ASCII character. Use the 'decrypt' command with 'binary' method.",
+                        solution: "Welcome"
+                    },
+                    {
+                        id: 3,
+                        title: "Caesar's Cipher",
+                        story: "An old-school cipher was used to hide sensitive information. The ROT13 cipher shifts each letter by 13 positions.",
+                        type: "cryptography",
+                        puzzle_data: "Jr nyy jvyy oevat qnexarff gb gur ynjgu",
+                        encryption_method: "caesar",
+                        hint: "This is a ROT13 cipher. Use the 'decrypt' command with 'caesar' method.",
+                        solution: "We all will bring darkness to the law"
+                    },
+                    {
+                        id: 4,
+                        title: "Hexadecimal Hunt",
+                        story: "A hexadecimal string was found in the network logs. Convert it to ASCII to reveal the hidden message.",
+                        type: "cryptography",
+                        puzzle_data: "48656c6c6f20576f726c64",
+                        encryption_method: "hexadecimal",
+                        hint: "Each pair of hex digits represents an ASCII character. Use the 'decrypt' command with 'hex' method.",
+                        solution: "Hello World"
+                    },
+                    {
+                        id: 5,
+                        title: "Network Gateway",
+                        story: "Identify the correct Localhost IP address from the following list to establish a secure connection.",
+                        type: "networking",
+                        puzzle_data: "A) 192.168.1.1\nB) 10.0.0.1\nC) 127.0.0.1\nD) 172.16.0.1",
+                        encryption_method: "networking",
+                        hint: "The localhost address is reserved for the local machine. It always starts with 127.",
+                        solution: "127.0.0.1"
+                    },
+                    {
+                        id: 6,
+                        title: "Login Bypass",
+                        story: "You've encountered a login form that validates user input. Find the correct input to bypass the authentication.",
+                        type: "security",
+                        puzzle_data: "Username: admin\nPassword: [input required]",
+                        encryption_method: "sql",
+                        hint: "Look for common SQL injection patterns that always evaluate to true.",
+                        solution: "' OR '1'='1"
+                    },
+                    {
+                        id: 7,
+                        title: "Port Discovery",
+                        story: "Scan the server to identify which port is running SSH service. SSH typically runs on a specific port.",
+                        type: "networking",
+                        puzzle_data: "Open ports: 21, 22, 23, 80, 443",
+                        encryption_method: "networking",
+                        hint: "SSH (Secure Shell) has a standard port number. It's commonly used for secure remote connections.",
+                        solution: "22"
+                    },
+                    {
+                        id: 8,
+                        title: "Vigenère Vault",
+                        story: "A message was encrypted using the Vigenère cipher with the key 'MATRIX'. Decrypt the message.",
+                        type: "cryptography",
+                        puzzle_data: "Mpswp cvtup fhhv rb xpdte!",
+                        encryption_method: "vigenere",
+                        hint: "The key is 'MATRIX'. Use the 'decrypt' command with 'vigenere' method and the key.",
+                        solution: "Ready for the next level!"
+                    },
+                    {
+                        id: 9,
+                        title: "Directory Traversal",
+                        story: "Navigate to the system password file using directory traversal techniques.",
+                        type: "filesystem",
+                        puzzle_data: "Current directory: /var/www/html",
+                        encryption_method: "traversal",
+                        hint: "Use '../' to move up directories. The password file is typically in /etc/passwd.",
+                        solution: "../../etc/passwd"
+                    },
+                    {
+                        id: 10,
+                        title: "Double Encoding",
+                        story: "The message is encoded twice: first in Base64, then in hexadecimal. Decode both layers to reveal the solution.",
+                        type: "cryptography",
+                        puzzle_data: "4a565169424a565169424a56516942",
+                        encryption_method: "double-encoding",
+                        hint: "First decode the hex string to get a Base64 string, then decode that Base64 string to get the final message.",
+                        solution: "JVQiBJVQiBJVQiB"
+                    },
+                    {
+                        id: 11,
+                        title: "Steganography Clue",
+                        story: "Hidden text was embedded in a text message. Look for letters that appear at the beginning of each word.",
+                        type: "steganography",
+                        puzzle_data: "Really secret message contains important data inside text",
+                        encryption_method: "steganography",
+                        hint: "Take the first letter of each word to form the hidden message.",
+                        solution: "REMEMBER"
+                    },
+                    {
+                        id: 12,
+                        title: "Subnet Masking",
+                        story: "Find the correct subnet mask for a Class C network. Standard Class C networks use a specific subnet mask.",
+                        type: "networking",
+                        puzzle_data: "A) 255.0.0.0\nB) 255.255.0.0\nC) 255.255.255.0\nD) 255.255.255.255",
+                        encryption_method: "networking",
+                        hint: "Class C networks use a subnet mask with 24 bits set to 1.",
+                        solution: "255.255.255.0"
+                    },
+                    {
+                        id: 13,
+                        title: "Social Engineering",
+                        story: "An attacker is trying to gain information through a phishing email. Which of these approaches is most likely to succeed?",
+                        type: "social_engineering",
+                        puzzle_data: "A) Asking for password directly\nB) Urgent request from 'IT department' about account verification\nC) Offer of free gift card\nD) Random survey request",
+                        encryption_method: "social_engineering",
+                        hint: "The most effective social engineering attacks appear to come from trusted sources.",
+                        solution: "B"
+                    },
+                    {
+                        id: 14,
+                        title: "Morse Code Mystery",
+                        story: "A distress signal was intercepted using Morse code. Decode it to find the message.",
+                        type: "cryptography",
+                        puzzle_data: "... --- ...",
+                        encryption_method: "morse",
+                        hint: "This is a common distress signal in Morse code.",
+                        solution: "SOS"
+                    },
+                    {
+                        id: 15,
+                        title: "Hash Identification",
+                        story: "Identify the hashing algorithm used based on the length of the hash string.",
+                        type: "cryptography",
+                        puzzle_data: "5d41402abc4b2a76b9719d911017c592",
+                        encryption_method: "hash",
+                        hint: "This hash is 32 characters long and uses hexadecimal characters.",
+                        solution: "MD5"
+                    },
+                    {
+                        id: 16,
+                        title: "Port Service Match",
+                        story: "Match the correct service to its standard port number. HTTP uses a specific port.",
+                        type: "networking",
+                        puzzle_data: "A) Port 21 - HTTP\nB) Port 22 - HTTP\nC) Port 80 - HTTP\nD) Port 443 - HTTP",
+                        encryption_method: "networking",
+                        hint: "HTTP (HyperText Transfer Protocol) runs on a non-encrypted standard port.",
+                        solution: "C"
+                    },
+                    {
+                        id: 17,
+                        title: "XOR Cipher",
+                        story: "The XOR cipher was used with key '3' to encrypt a message. Decrypt it.",
+                        type: "cryptography",
+                        puzzle_data: "60 65 6a 65 68 65",
+                        encryption_method: "xor",
+                        hint: "Convert hex to decimal, XOR each value with 3, then convert back to ASCII.",
+                        solution: "Alice"
+                    },
+                    {
+                        id: 18,
+                        title: "Directory Traversal Defense",
+                        story: "Which of these is the most effective defense against directory traversal attacks?",
+                        type: "security",
+                        puzzle_data: "A) Input validation\nB) File extension filtering\nC) Canonicalization\nD) All of the above",
+                        encryption_method: "security",
+                        hint: "Multiple layers of defense are typically most effective.",
+                        solution: "D"
+                    },
+                    {
+                        id: 19,
+                        title: "ROT47 Cipher",
+                        story: "The ROT47 cipher shifts characters by 47 positions in the ASCII range. Decode this message.",
+                        type: "cryptography",
+                        puzzle_data: "68:8D8@\\",
+                        encryption_method: "rot47",
+                        hint: "ROT47 shifts characters in the visible ASCII range (33-126).",
+                        solution: "NetRun!"
+                    },
+                    {
+                        id: 20,
+                        title: "SSL Certificate",
+                        story: "Which port is typically used for SSL/TLS encrypted connections?",
+                        type: "networking",
+                        puzzle_data: "A) 80\nB) 443\nC) 22\nD) 53",
+                        encryption_method: "networking",
+                        hint: "HTTPS (HTTP Secure) uses a specific port for encrypted communication.",
+                        solution: "443"
+                    },
+                    {
+                        id: 21,
+                        title: "Buffer Overflow",
+                        story: "Which programming language is most susceptible to buffer overflow attacks?",
+                        type: "security",
+                        puzzle_data: "A) Python\nB) Java\nC) C\nD) JavaScript",
+                        encryption_method: "security",
+                        hint: "Languages that don't perform automatic memory management are more susceptible.",
+                        solution: "C"
+                    },
+                    {
+                        id: 22,
+                        title: "Hash Length",
+                        story: "SHA-256 produces hashes of how many bits?",
+                        type: "cryptography",
+                        puzzle_data: "A) 128\nB) 160\nC) 256\nD) 512",
+                        encryption_method: "hash",
+                        hint: "The number in the name indicates the bit length of the hash.",
+                        solution: "256"
+                    },
+                    {
+                        id: 23,
+                        title: "DNS Port",
+                        story: "Which port does the Domain Name System (DNS) typically use?",
+                        type: "networking",
+                        puzzle_data: "A) 25\nB) 53\nC) 80\nD) 110",
+                        encryption_method: "networking",
+                        hint: "DNS resolves domain names to IP addresses on a specific port.",
+                        solution: "53"
+                    },
+                    {
+                        id: 24,
+                        title: "Steganography Technique",
+                        story: "Which steganography technique modifies the least significant bits of image pixels?",
+                        type: "steganography",
+                        puzzle_data: "A) Frequency domain\nB) LSB embedding\nC) Spread spectrum\nD) Echo hiding",
+                        encryption_method: "steganography",
+                        hint: "The technique is named after the bits it modifies.",
+                        solution: "B"
+                    },
+                    {
+                        id: 25,
+                        title: "Email Security",
+                        story: "Which protocol is used to encrypt email communication?",
+                        type: "security",
+                        puzzle_data: "A) SMTP\nB) POP3\nC) IMAP\nD) S/MIME",
+                        encryption_method: "security",
+                        hint: "This protocol specifically provides encryption and authentication for email.",
+                        solution: "S/MIME"
+                    },
+                    {
+                        id: 26,
+                        title: "Reverse Cipher",
+                        story: "A reverse cipher simply reverses the text. Decode this message.",
+                        type: "cryptography",
+                        puzzle_data: "maerdnI eht gninrom",
+                        encryption_method: "reverse",
+                        hint: "Read the string backwards to get the original message.",
+                        solution: "monitor the Insider"
+                    },
+                    {
+                        id: 27,
+                        title: "Firewall Rule",
+                        story: "Which firewall rule would block all incoming traffic on port 80?",
+                        type: "security",
+                        puzzle_data: "A) Allow incoming on port 80\nB) Deny incoming on port 80\nC) Allow outgoing on port 80\nD) Deny outgoing on port 80",
+                        encryption_method: "security",
+                        hint: "To block traffic, you need to deny it.",
+                        solution: "B"
+                    },
+                    {
+                        id: 28,
+                        title: "Caesar Triple",
+                        story: "A Caesar cipher with shift of 3 was applied three times to the same message. Decrypt this result.",
+                        type: "cryptography",
+                        puzzle_data: "KHOOR ZRUOG",
+                        encryption_method: "caesar",
+                        hint: "Apply Caesar cipher with shift of -3 three times, or shift of -9 once.",
+                        solution: "HELLO WORLD"
+                    },
+                    {
+                        id: 29,
+                        title: "MAC Address",
+                        story: "How many bits are in a MAC address?",
+                        type: "networking",
+                        puzzle_data: "A) 32\nB) 48\nC) 64\nD) 128",
+                        encryption_method: "networking",
+                        hint: "MAC addresses are typically written as 6 groups of 2 hexadecimal digits.",
+                        solution: "48"
+                    },
+                    {
+                        id: 30,
+                        title: "Social Engineering Type",
+                        story: "What type of social engineering attack impersonates a trusted entity to steal information?",
+                        type: "social_engineering",
+                        puzzle_data: "A) Baiting\nB) Pretexting\nC) Phishing\nD) Tailgating",
+                        encryption_method: "social_engineering",
+                        hint: "This attack often involves fake emails or websites pretending to be from legitimate organizations.",
+                        solution: "C"
+                    },
+                    {
+                        id: 31,
+                        title: "Atbash Cipher",
+                        story: "The Atbash cipher replaces A with Z, B with Y, etc. Decrypt this message.",
+                        type: "cryptography",
+                        puzzle_data: "SVOOL DLIOW",
+                        encryption_method: "atbash",
+                        hint: "Each letter is replaced by its counterpart from the opposite end of the alphabet.",
+                        solution: "HELLO WORLD"
+                    },
+                    {
+                        id: 32,
+                        title: "Network Layer",
+                        story: "Which layer of the OSI model handles routing?",
+                        type: "networking",
+                        puzzle_data: "A) Layer 1\nB) Layer 2\nC) Layer 3\nD) Layer 4",
+                        encryption_method: "networking",
+                        hint: "The network layer is responsible for logical addressing and routing.",
+                        solution: "C"
+                    },
+                    {
+                        id: 33,
+                        title: "SQL Injection Type",
+                        story: "Which SQL injection type does not require a response from the database to determine success?",
+                        type: "security",
+                        puzzle_data: "A) In-band\nB) Inferential\nC) Out-of-band\nD) Blind",
+                        encryption_method: "security",
+                        hint: "This type infers success based on timing or behavior changes rather than direct output.",
+                        solution: "D"
+                    },
+                    {
+                        id: 34,
+                        title: "Base32 Encoding",
+                        story: "Decode this Base32 encoded string.",
+                        type: "cryptography",
+                        puzzle_data: "JBSWY3DPEHPK3PXP",
+                        encryption_method: "base32",
+                        hint: "Base32 uses 32 characters for encoding (A-Z and 2-7).",
+                        solution: "HelloWorld"
+                    },
+                    {
+                        id: 35,
+                        title: "VPN Protocol",
+                        story: "Which protocol is commonly used for VPN connections?",
+                        type: "networking",
+                        puzzle_data: "A) HTTP\nB) FTP\nC) IPSec\nD) SNMP",
+                        encryption_method: "networking",
+                        hint: "This protocol provides secure, encrypted communication over IP networks.",
+                        solution: "IPSec"
+                    },
+                    {
+                        id: 36,
+                        title: "Honeypot Purpose",
+                        story: "What is the main purpose of a honeypot in cybersecurity?",
+                        type: "security",
+                        puzzle_data: "A) To store data securely\nB) To detect and analyze attacks\nC) To encrypt communications\nD) To authenticate users",
+                        encryption_method: "security",
+                        hint: "It's designed to attract and trap attackers.",
+                        solution: "B"
+                    },
+                    {
+                        id: 37,
+                        title: "Enigma Machine",
+                        story: "If A maps to T in a simple substitution cipher, and the mapping is consistent, what does T map to?",
+                        type: "cryptography",
+                        puzzle_data: "A) A\nB) T\nC) Cannot be determined\nD) M",
+                        encryption_method: "substitution",
+                        hint: "In a simple substitution cipher, mappings are one-way unless specified as reciprocal.",
+                        solution: "C"
+                    },
+                    {
+                        id: 38,
+                        title: "TCP vs UDP",
+                        story: "Which protocol provides reliable, connection-oriented communication?",
+                        type: "networking",
+                        puzzle_data: "A) TCP\nB) UDP\nC) ICMP\nD) ARP",
+                        encryption_method: "networking",
+                        hint: "This protocol ensures data delivery through acknowledgments and retransmissions.",
+                        solution: "A"
+                    },
+                    {
+                        id: 39,
+                        title: "Cross-Site Scripting",
+                        story: "Which type of XSS attack is stored on the server?",
+                        type: "security",
+                        puzzle_data: "A) Reflected\nB) Stored\nC) DOM-based\nD) Session-based",
+                        encryption_method: "security",
+                        hint: "This type of attack permanently stores malicious scripts on the target server.",
+                        solution: "B"
+                    },
+                    {
+                        id: 40,
+                        title: "MD5 Collision",
+                        story: "What does an MD5 collision refer to?",
+                        type: "cryptography",
+                        puzzle_data: "A) Two different inputs producing the same hash\nB) A hash that contains the same character repeated\nC) Two identical inputs producing different hashes\nD) A hash that cannot be reversed",
+                        encryption_method: "hash",
+                        hint: "This is a security vulnerability in hash functions.",
+                        solution: "A"
+                    },
+                    {
+                        id: 41,
+                        title: "Session Hijacking",
+                        story: "Which technique is commonly used for session hijacking?",
+                        type: "security",
+                        puzzle_data: "A) IP Spoofing\nB) Cookie manipulation\nC) ARP poisoning\nD) All of the above",
+                        encryption_method: "security",
+                        hint: "Multiple techniques can be used to hijack sessions.",
+                        solution: "D"
+                    },
+                    {
+                        id: 42,
+                        title: "Network Address Translation",
+                        story: "What is the primary purpose of NAT?",
+                        type: "networking",
+                        puzzle_data: "A) To encrypt network traffic\nB) To hide internal IP addresses\nC) To increase network speed\nD) To block malware",
+                        encryption_method: "networking",
+                        hint: "NAT allows multiple devices to share a single public IP address.",
+                        solution: "B"
+                    },
+                    {
+                        id: 43,
+                        title: "Digital Certificate",
+                        story: "Which algorithm is commonly used for digital signatures in certificates?",
+                        type: "cryptography",
+                        puzzle_data: "A) AES\nB) RSA\nC) DES\nD) SHA",
+                        encryption_method: "cryptography",
+                        hint: "This is an asymmetric encryption algorithm widely used in certificates.",
+                        solution: "RSA"
+                    },
+                    {
+                        id: 44,
+                        title: "Zero-Day Exploit",
+                        story: "What is a zero-day exploit?",
+                        type: "security",
+                        puzzle_data: "A) An exploit that runs in zero seconds\nB) An exploit for a vulnerability unknown to the vendor\nC) An exploit that resets systems\nD) An exploit that only works on weekends",
+                        encryption_method: "security",
+                        hint: "The term refers to the time between discovery and patching.",
+                        solution: "B"
+                    },
+                    {
+                        id: 45,
+                        title: "Hash Length Comparison",
+                        story: "Which hash algorithm produces the longest output?",
+                        type: "cryptography",
+                        puzzle_data: "A) MD5\nB) SHA-1\nC) SHA-256\nD) SHA-512",
+                        encryption_method: "hash",
+                        hint: "The number in the name indicates the bit length of the hash.",
+                        solution: "D"
+                    },
+                    {
+                        id: 46,
+                        title: "ARP Spoofing",
+                        story: "What does ARP spoofing primarily target?",
+                        type: "networking",
+                        puzzle_data: "A) IP addresses\nB) MAC addresses\nC) Port numbers\nD) Domain names",
+                        encryption_method: "networking",
+                        hint: "ARP maps IP addresses to hardware addresses.",
+                        solution: "B"
+                    },
+                    {
+                        id: 47,
+                        title: "Man-in-the-Middle",
+                        story: "Which technique is used to prevent man-in-the-middle attacks?",
+                        type: "security",
+                        puzzle_data: "A) Certificate pinning\nB) Strong encryption\nC) Digital signatures\nD) All of the above",
+                        encryption_method: "security",
+                        hint: "Multiple techniques can prevent this type of attack.",
+                        solution: "D"
+                    },
+                    {
+                        id: 48,
+                        title: "Substitution Cipher",
+                        story: "In a Caesar cipher with shift 5, what does 'A' become?",
+                        type: "cryptography",
+                        puzzle_data: "A) E\nB) F\nC) G\nD) H",
+                        encryption_method: "caesar",
+                        hint: "A shift of 5 means A becomes the 5th letter after A.",
+                        solution: "B"
+                    },
+                    {
+                        id: 49,
+                        title: "Public Key Infrastructure",
+                        story: "What does PKI primarily manage?",
+                        type: "cryptography",
+                        puzzle_data: "A) Passwords\nB) Digital certificates\nC) Network traffic\nD) User accounts",
+                        encryption_method: "cryptography",
+                        hint: "PKI is a framework for creating, managing, distributing, and revoking digital certificates.",
+                        solution: "B"
+                    },
+                    {
+                        id: 50,
+                        title: "Network Protocol",
+                        story: "Which protocol is used for receiving email?",
+                        type: "networking",
+                        puzzle_data: "A) SMTP\nB) POP3\nC) FTP\nD) HTTP",
+                        encryption_method: "networking",
+                        hint: "This protocol is specifically designed for retrieving emails from a server.",
+                        solution: "B"
+                    },
+                    {
+                        id: 51,
+                        title: "Password Hashing",
+                        story: "Which hashing algorithm is specifically designed for password storage?",
+                        type: "cryptography",
+                        puzzle_data: "A) MD5\nB) SHA-256\nC) bcrypt\nD) SHA-1",
+                        encryption_method: "hash",
+                        hint: "This algorithm is intentionally slow to prevent brute force attacks.",
+                        solution: "C"
+                    },
+                    {
+                        id: 52,
+                        title: "Intrusion Detection",
+                        story: "What is the main difference between IDS and IPS?",
+                        type: "security",
+                        puzzle_data: "A) IDS detects, IPS prevents\nB) IPS is faster than IDS\nC) IDS is more expensive\nD) No difference",
+                        encryption_method: "security",
+                        hint: "One system only detects threats while the other can take action.",
+                        solution: "A"
+                    },
+                    {
+                        id: 53,
+                        title: "Symmetric Encryption",
+                        story: "Which algorithm is an example of symmetric encryption?",
+                        type: "cryptography",
+                        puzzle_data: "A) RSA\nB) AES\nC) DSA\nD) ECC",
+                        encryption_method: "cryptography",
+                        hint: "This algorithm uses the same key for encryption and decryption.",
+                        solution: "B"
+                    },
+                    {
+                        id: 54,
+                        title: "Network Class",
+                        story: "Which IP address class is used for multicast?",
+                        type: "networking",
+                        puzzle_data: "A) Class A\nB) Class B\nC) Class C\nD) Class D",
+                        encryption_method: "networking",
+                        hint: "Multicast addresses are reserved in a specific class.",
+                        solution: "D"
+                    },
+                    {
+                        id: 55,
+                        title: "Buffer Overflow Prevention",
+                        story: "Which technique helps prevent buffer overflow attacks?",
+                        type: "security",
+                        puzzle_data: "A) Stack canaries\nB) ASLR\nC) DEP/NX bit\nD) All of the above",
+                        encryption_method: "security",
+                        hint: "Multiple techniques are used to mitigate these attacks.",
+                        solution: "D"
+                    },
+                    {
+                        id: 56,
+                        title: "Caesar Shift",
+                        story: "Decode this message that was encoded with Caesar cipher with shift of 10: 'Rovvy Gybvn'",
+                        type: "cryptography",
+                        puzzle_data: "Rovvy Gybvn",
+                        encryption_method: "caesar",
+                        hint: "Apply Caesar cipher with shift of -10 to decode.",
+                        solution: "Hello World"
+                    },
+                    {
+                        id: 57,
+                        title: "Network Topology",
+                        story: "In which network topology is each device connected to a central hub?",
+                        type: "networking",
+                        puzzle_data: "A) Bus\nB) Ring\nC) Star\nD) Mesh",
+                        encryption_method: "networking",
+                        hint: "This topology looks like rays emanating from a center point.",
+                        solution: "C"
+                    },
+                    {
+                        id: 58,
+                        title: "SQL Injection Prevention",
+                        story: "Which method is most effective for preventing SQL injection?",
+                        type: "security",
+                        puzzle_data: "A) Input validation\nB) Parameterized queries\nC) Escaping input\nD) Using stored procedures",
+                        encryption_method: "security",
+                        hint: "This method separates SQL code from data.",
+                        solution: "B"
+                    },
+                    {
+                        id: 59,
+                        title: "Hash Function",
+                        story: "Which property of a cryptographic hash function ensures that a small change in input creates a significantly different output?",
+                        type: "cryptography",
+                        puzzle_data: "A) Pre-image resistance\nB) Second pre-image resistance\nC) Avalanche effect\nD) Collision resistance",
+                        encryption_method: "hash",
+                        hint: "This property describes how a small change affects the entire output.",
+                        solution: "C"
+                    },
+                    {
+                        id: 60,
+                        title: "VPN Tunneling",
+                        story: "Which protocol encapsulates data for secure transmission in a VPN?",
+                        type: "networking",
+                        puzzle_data: "A) HTTP\nB) FTP\nC) GRE\nD) TCP",
+                        encryption_method: "networking",
+                        hint: "This protocol is specifically designed for encapsulation.",
+                        solution: "C"
+                    },
+                    {
+                        id: 61,
+                        title: "Cross-Site Request Forgery",
+                        story: "What does CSRF stand for?",
+                        type: "security",
+                        puzzle_data: "A) Cross-Site Request Forgery\nB) Cross-Server Request Forgery\nC) Client-Server Request Forgery\nD) Certified Security Request Framework",
+                        encryption_method: "security",
+                        hint: "This attack tricks users into performing unwanted actions.",
+                        solution: "A"
+                    },
+                    {
+                        id: 62,
+                        title: "Polybius Square",
+                        story: "Decode this message using a 5x5 Polybius square: '32 15 13 11 24 52 15 21 23 15 12 41'",
+                        type: "cryptography",
+                        puzzle_data: "32 15 13 11 24 52 15 21 23 15 12 41",
+                        encryption_method: "polybius",
+                        hint: "Each pair of numbers represents row and column in a 5x5 grid of letters.",
+                        solution: "HELLO POLYBIUS"
+                    },
+                    {
+                        id: 63,
+                        title: "Wireless Security",
+                        story: "Which wireless security protocol is considered the most secure?",
+                        type: "networking",
+                        puzzle_data: "A) WEP\nB) WPA\nC) WPA2\nD) WPA3",
+                        encryption_method: "networking",
+                        hint: "This is the newest and most secure wireless security standard.",
+                        solution: "D"
+                    },
+                    {
+                        id: 64,
+                        title: "Session Management",
+                        story: "Which practice helps secure session management?",
+                        type: "security",
+                        puzzle_data: "A) Long session timeouts\nB) Predictable session IDs\nC) Regenerating session IDs after login\nD) Storing passwords in session",
+                        encryption_method: "security",
+                        hint: "This practice prevents session fixation attacks.",
+                        solution: "C"
+                    },
+                    {
+                        id: 65,
+                        title: "Hash Length",
+                        story: "How many bits are in an MD5 hash?",
+                        type: "cryptography",
+                        puzzle_data: "A) 128\nB) 160\nC) 256\nD) 512",
+                        encryption_method: "hash",
+                        hint: "MD5 produces a 32-character hexadecimal output.",
+                        solution: "128"
+                    },
+                    {
+                        id: 66,
+                        title: "Network Switch",
+                        story: "At which OSI layer does a network switch primarily operate?",
+                        type: "networking",
+                        puzzle_data: "A) Layer 1\nB) Layer 2\nC) Layer 3\nD) Layer 4",
+                        encryption_method: "networking",
+                        hint: "Switches use MAC addresses to forward frames.",
+                        solution: "B"
+                    },
+                    {
+                        id: 67,
+                        title: "Secure Coding",
+                        story: "Which principle states that software should fail safely?",
+                        type: "security",
+                        hint: "This principle ensures that when errors occur, the system remains secure.",
+                        puzzle_data: "A) Least privilege\nB) Defense in depth\nC) Fail securely\nD) Complete mediation",
+                        encryption_method: "security",
+                        solution: "C"
+                    },
+                    {
+                        id: 68,
+                        title: "Atbash Cipher Advanced",
+                        story: "Decode this Atbash cipher with numbers: 'SVOOL DLIOW 123'",
+                        type: "cryptography",
+                        puzzle_data: "SVOOL DLIOW 123",
+                        encryption_method: "atbash",
+                        hint: "Only letters are reversed in Atbash cipher, numbers remain unchanged.",
+                        solution: "HELLO WORLD 123"
+                    },
+                    {
+                        id: 69,
+                        title: "Network Ports",
+                        story: "Which port is used by the Simple Mail Transfer Protocol?",
+                        type: "networking",
+                        puzzle_data: "A) 25\nB) 80\nC) 110\nD) 143",
+                        encryption_method: "networking",
+                        hint: "This is the standard port for sending email.",
+                        solution: "25"
+                    },
+                    {
+                        id: 70,
+                        title: "Certificate Authority",
+                        story: "What is the primary role of a Certificate Authority (CA)?",
+                        type: "security",
+                        puzzle_data: "A) To encrypt data\nB) To issue and verify digital certificates\nC) To store passwords\nD) To manage firewalls",
+                        encryption_method: "security",
+                        hint: "This entity provides trust in public key infrastructure.",
+                        solution: "B"
+                    },
+                    {
+                        id: 71,
+                        title: "Base64 Padding",
+                        story: "How many padding characters does Base64 use?",
+                        type: "cryptography",
+                        puzzle_data: "A) 0\nB) 1\nC) 2\nD) Up to 2",
+                        encryption_method: "base64",
+                        hint: "Padding is used when the input length is not a multiple of 3.",
+                        solution: "D"
+                    },
+                    {
+                        id: 72,
+                        title: "Network Protocol Analysis",
+                        story: "Which tool is commonly used for network packet analysis?",
+                        type: "networking",
+                        puzzle_data: "A) Wireshark\nB) Nmap\nC) Netstat\nD) Ping",
+                        encryption_method: "networking",
+                        hint: "This tool captures and displays network traffic in detail.",
+                        solution: "A"
+                    },
+                    {
+                        id: 73,
+                        title: "Secure Communication",
+                        story: "Which protocol provides secure communication over a computer network?",
+                        type: "security",
+                        puzzle_data: "A) HTTP\nB) HTTPS\nC) FTP\nD) Telnet",
+                        encryption_method: "security",
+                        hint: "This protocol adds SSL/TLS encryption to HTTP.",
+                        solution: "B"
+                    },
+                    {
+                        id: 74,
+                        title: "Cipher Mode",
+                        story: "Which cipher mode encrypts each block independently?",
+                        type: "cryptography",
+                        puzzle_data: "A) CBC\nB) ECB\nC) CFB\nD) OFB",
+                        encryption_method: "cryptography",
+                        hint: "This mode encrypts identical plaintext blocks to identical ciphertext blocks.",
+                        solution: "B"
+                    },
+                    {
+                        id: 75,
+                        title: "IP Version",
+                        story: "How many bits are in an IPv6 address?",
+                        type: "networking",
+                        puzzle_data: "A) 32\nB) 64\nC) 128\nD) 256",
+                        encryption_method: "networking",
+                        hint: "IPv6 was designed to replace IPv4 and has more address space.",
+                        solution: "128"
+                    },
+                    {
+                        id: 76,
+                        title: "Authentication Factor",
+                        story: "Which is NOT a type of authentication factor?",
+                        type: "security",
+                        puzzle_data: "A) Something you know\nB) Something you have\nC) Something you are\nD) Something you want",
+                        encryption_method: "security",
+                        hint: "Authentication factors are typically categorized into three types.",
+                        solution: "D"
+                    },
+                    {
+                        id: 77,
+                        title: "Hash Function Purpose",
+                        story: "What is the primary purpose of a cryptographic hash function?",
+                        type: "cryptography",
+                        puzzle_data: "A) To encrypt data\nB) To compress data\nC) To ensure data integrity\nD) To store passwords securely",
+                        encryption_method: "hash",
+                        hint: "Hash functions are used to verify that data has not been altered.",
+                        solution: "C"
+                    },
+                    {
+                        id: 78,
+                        title: "Network Protocol",
+                        story: "Which protocol is used to resolve IP addresses to MAC addresses?",
+                        type: "networking",
+                        puzzle_data: "A) DNS\nB) DHCP\nC) ARP\nD) ICMP",
+                        encryption_method: "networking",
+                        hint: "This protocol maps network layer addresses to data link layer addresses.",
+                        solution: "C"
+                    },
+                    {
+                        id: 79,
+                        title: "Security Principle",
+                        story: "What does the principle of least privilege mean?",
+                        type: "security",
+                        puzzle_data: "A) Everyone should have equal privileges\nB) Users should have maximum privileges\nC) Users should have minimum privileges necessary\nD) Privileges should be given randomly",
+                        encryption_method: "security",
+                        hint: "This principle limits access rights to only what is necessary.",
+                        solution: "C"
+                    },
+                    {
+                        id: 80,
+                        title: "Caesar Cipher Challenge",
+                        story: "A message was encoded with a Caesar cipher with a shift of 7. Decode: 'Olssv Dvysk'",
+                        type: "cryptography",
+                        puzzle_data: "Olssv Dvysk",
+                        encryption_method: "caesar",
+                        hint: "Apply a Caesar cipher with shift of -7 to decode.",
+                        solution: "Hello World"
+                    },
+                    {
+                        id: 81,
+                        title: "Network Attack",
+                        story: "What type of attack involves overwhelming a system with traffic?",
+                        type: "security",
+                        puzzle_data: "A) Phishing\nB) SQL Injection\nC) DDoS\nD) XSS",
+                        encryption_method: "security",
+                        hint: "This attack aims to make a service unavailable by flooding it with requests.",
+                        solution: "C"
+                    },
+                    {
+                        id: 82,
+                        title: "Subnet Calculation",
+                        story: "How many usable IP addresses are in a /24 subnet?",
+                        type: "networking",
+                        puzzle_data: "A) 254\nB) 255\nC) 256\nD) 257",
+                        encryption_method: "networking",
+                        hint: "A /24 subnet has 2^8 total addresses, but two are reserved.",
+                        solution: "A"
+                    },
+                    {
+                        id: 83,
+                        title: "Encryption Type",
+                        story: "Which encryption type uses the same key for both encryption and decryption?",
+                        type: "cryptography",
+                        puzzle_data: "A) Asymmetric\nB) Public key\nC) Symmetric\nD) Hybrid",
+                        encryption_method: "cryptography",
+                        hint: "This type of encryption is also known as secret key encryption.",
+                        solution: "C"
+                    },
+                    {
+                        id: 84,
+                        title: "Network Address",
+                        story: "Which IP address is used to represent the local host?",
+                        type: "networking",
+                        puzzle_data: "A) 0.0.0.0\nB) 127.0.0.1\nC) 255.255.255.255\nD) 192.168.1.1",
+                        encryption_method: "networking",
+                        hint: "This address is always reserved for the local machine.",
+                        solution: "B"
+                    },
+                    {
+                        id: 85,
+                        title: "Security Attack",
+                        story: "What is a rainbow table attack used against?",
+                        type: "security",
+                        puzzle_data: "A) Firewalls\nB) Hashed passwords\nC) Encrypted files\nD) Network traffic",
+                        encryption_method: "security",
+                        hint: "This attack uses precomputed hash values to crack passwords.",
+                        solution: "B"
+                    },
+                    {
+                        id: 86,
+                        title: "Binary to Decimal",
+                        story: "Convert this binary number to decimal: 1100101",
+                        type: "cryptography",
+                        puzzle_data: "1100101",
+                        encryption_method: "binary",
+                        hint: "Calculate 1*2^6 + 1*2^5 + 0*2^4 + 0*2^3 + 1*2^2 + 0*2^1 + 1*2^0",
+                        solution: "101"
+                    },
+                    {
+                        id: 87,
+                        title: "Network Protocol",
+                        story: "Which protocol is connectionless?",
+                        type: "networking",
+                        puzzle_data: "A) TCP\nB) UDP\nC) HTTP\nD) FTP",
+                        encryption_method: "networking",
+                        hint: "This protocol sends data without establishing a connection first.",
+                        solution: "B"
+                    },
+                    {
+                        id: 88,
+                        title: "Security Control",
+                        story: "Which type of security control is a firewall?",
+                        type: "security",
+                        puzzle_data: "A) Preventive\nB) Detective\nC) Corrective\nD) Deterrent",
+                        encryption_method: "security",
+                        hint: "This type of control aims to stop threats before they occur.",
+                        solution: "A"
+                    },
+                    {
+                        id: 89,
+                        title: "Hash Collision",
+                        story: "Which hash algorithm is known to have significant collision vulnerabilities?",
+                        type: "cryptography",
+                        puzzle_data: "A) SHA-256\nB) AES\nC) MD5\nD) RSA",
+                        encryption_method: "hash",
+                        hint: "This algorithm is no longer considered cryptographically secure.",
+                        solution: "C"
+                    },
+                    {
+                        id: 90,
+                        title: "Network Class Range",
+                        story: "What is the IP address range for Class A networks?",
+                        type: "networking",
+                        puzzle_data: "A) 1-126\nB) 128-191\nC) 192-223\nD) 224-239",
+                        encryption_method: "networking",
+                        hint: "Class A networks start with the lowest numbers in the IP address range.",
+                        solution: "A"
+                    },
+                    {
+                        id: 91,
+                        title: "Social Engineering",
+                        story: "What is the practice of sending fraudulent communications that appear to come from a reputable source called?",
+                        type: "social_engineering",
+                        puzzle_data: "A) Vishing\nB) Smishing\nC) Phishing\nD) Pretexting",
+                        encryption_method: "social_engineering",
+                        hint: "This is the most common form of online social engineering attack.",
+                        solution: "C"
+                    },
+                    {
+                        id: 92,
+                        title: "Encryption Algorithm",
+                        story: "Which encryption algorithm is used by default in WPA2?",
+                        type: "cryptography",
+                        puzzle_data: "A) TKIP\nB) RC4\nC) AES\nD) DES",
+                        encryption_method: "cryptography",
+                        hint: "This is a strong, symmetric encryption algorithm.",
+                        solution: "C"
+                    },
+                    {
+                        id: 93,
+                        title: "Network Port",
+                        story: "Which port is commonly used for secure shell access?",
+                        type: "networking",
+                        puzzle_data: "A) 21\nB) 22\nC) 23\nD) 25",
+                        encryption_method: "networking",
+                        hint: "This is the same port as SSH, which you learned about in earlier levels.",
+                        solution: "22"
+                    },
+                    {
+                        id: 94,
+                        title: "Security Model",
+                        story: "What does the CIA triad in cybersecurity stand for?",
+                        type: "security",
+                        puzzle_data: "A) Confidentiality, Integrity, Availability\nB) Control, Identity, Access\nC) Certificates, Identification, Authorization\nD) Computer, Internet, Applications",
+                        encryption_method: "security",
+                        hint: "These are the three fundamental principles of information security.",
+                        solution: "A"
+                    },
+                    {
+                        id: 95,
+                        title: "Caesar Cipher Advanced",
+                        story: "Decode this message with Caesar cipher (shift 15): 'Wzoxq Lzgyd'",
+                        type: "cryptography",
+                        puzzle_data: "Wzoxq Lzgyd",
+                        encryption_method: "caesar",
+                        hint: "Apply Caesar cipher with shift of -15 to decode.",
+                        solution: "Hello World"
+                    },
+                    {
+                        id: 96,
+                        title: "Network Address Translation",
+                        story: "What does PAT (Port Address Translation) do?",
+                        type: "networking",
+                        puzzle_data: "A) Changes MAC addresses\nB) Maps multiple private IPs to one public IP using different ports\nC) Encrypts network traffic\nD) Blocks all incoming connections",
+                        encryption_method: "networking",
+                        hint: "This is an extension of NAT that allows multiple devices to share a single IP.",
+                        solution: "B"
+                    },
+                    {
+                        id: 97,
+                        title: "Password Security",
+                        story: "What is salting in the context of password storage?",
+                        type: "security",
+                        puzzle_data: "A) Adding random data to each password before hashing\nB) Using multiple hash algorithms\nC) Storing passwords in plain text\nD) Encrypting passwords with a key",
+                        encryption_method: "security",
+                        hint: "This technique prevents rainbow table attacks.",
+                        solution: "A"
+                    },
+                    {
+                        id: 98,
+                        title: "Hash Function",
+                        story: "Which property ensures it's computationally infeasible to find a message that produces a given hash?",
+                        type: "cryptography",
+                        puzzle_data: "A) Collision resistance\nB) Second pre-image resistance\nC) Pre-image resistance\nD) Avalanche effect",
+                        encryption_method: "hash",
+                        hint: "This property makes it hard to reverse-engineer the input from the hash.",
+                        solution: "C"
+                    },
+                    {
+                        id: 99,
+                        title: "Network Security",
+                        story: "What is the purpose of a DMZ (Demilitarized Zone) in network security?",
+                        type: "security",
+                        puzzle_data: "A) To encrypt all traffic\nB) To provide an isolated network for public-facing services\nC) To block all network traffic\nD) To increase network speed",
+                        encryption_method: "security",
+                        hint: "This zone acts as a buffer between internal and external networks.",
+                        solution: "B"
+                    },
+                    {
+                        id: 100,
+                        title: "Final Challenge",
+                        story: "Congratulations! You've reached the final level. Combine all your knowledge to solve this: Decode this message that was encoded with Base64, then Caesar cipher with shift 3: 'W2VuaGFuY2VkXSBDb25ncmF0dWxhdGlvbnMh'",
+                        type: "cryptography",
+                        puzzle_data: "W2VuaGFuY2VkXSBDb25ncmF0dWxhdGlvbnMh",
+                        encryption_method: "multi-step",
+                        hint: "First decode the Base64 string, then apply Caesar cipher with shift -3.",
+                        solution: "[Enhanced] Congratulations!"
+                    }
+                ];
+            }
+        }
+
+        // Command parser to handle user inputs
+        class CommandParser {
+            constructor(game) {
+                this.game = game;
+            }
+            
+            parse(input) {
+                const command = input.trim().toLowerCase();
+                const args = input.trim().split(' ');
+                const cmd = args[0].toLowerCase();
+                
+                switch(cmd) {
+                    case 'help':
+                        this.helpCommand();
+                        break;
+                    case 'hint':
+                        this.game.getHint();
+                        break;
+                    case 'decrypt':
+                        this.decryptCommand(args.slice(1));
+                        break;
+                    case 'submit':
+                        this.submitCommand(args.slice(1));
+                        break;
+                    case 'ls':
+                        this.lsCommand();
+                        break;
+                    case 'scan':
+                        this.scanCommand();
+                        break;
+                    case 'connect':
+                        this.connectCommand(args.slice(1));
+                        break;
+                    case 'clear':
+                        this.clearCommand();
+                        break;
+                    default:
+                        this.game.displayMessage(`Command not recognized: ${cmd}. Type 'help' for available commands.`, "error");
+                        this.game.displayPrompt();
+                }
+            }
+            
+            helpCommand() {
+                this.game.displayMessage("Available Commands:", "system-message");
+                this.game.displayMessage("  help - Show this help message", "command");
+                this.game.displayMessage("  hint - Get a hint for the current level (costs points)", "command");
+                this.game.displayMessage("  decrypt [data] [method] - Decrypt data using specified method", "command");
+                this.game.displayMessage("  submit [answer] - Submit your answer for the current level", "command");
+                this.game.displayMessage("  ls - List available files in current directory", "command");
+                this.game.displayMessage("  scan - Scan the network for open ports", "command");
+                this.game.displayMessage("  connect [target] - Connect to a target server", "command");
+                this.game.displayMessage("  clear - Clear the terminal screen", "command");
+                this.game.displayPrompt();
+            }
+            
+            decryptCommand(args) {
+                if (args.length < 2) {
+                    this.game.displayMessage("Usage: decrypt [data] [method]", "error");
+                    this.game.displayPrompt();
+                    return;
+                }
+                
+                const data = args[0];
+                const method = args[1].toLowerCase();
+                
+                let result = "";
+                
+                switch(method) {
+                    case 'base64':
+                        try {
+                            result = atob(data);
+                        } catch(e) {
+                            this.game.displayMessage("Error decoding Base64 data.", "error");
+                            this.game.displayPrompt();
+                            return;
+                        }
+                        break;
+                    case 'binary':
+                        try {
+                            result = this.binaryToText(data);
+                        } catch(e) {
+                            this.game.displayMessage("Error decoding binary data.", "error");
+                            this.game.displayPrompt();
+                            return;
+                        }
+                        break;
+                    case 'caesar':
+                    case 'rot13':
+                        result = this.caesarCipher(data, 13);
+                        break;
+                    case 'hex':
+                    case 'hexadecimal':
+                        try {
+                            result = this.hexToString(data);
+                        } catch(e) {
+                            this.game.displayMessage("Error decoding hexadecimal data.", "error");
+                            this.game.displayPrompt();
+                            return;
+                        }
+                        break;
+                    case 'vigenere':
+                        // For Vigenère, we need a key - in this case, we'll use MATRIX as default
+                        // In a real implementation, we'd need to pass the key as well
+                        result = "Vigenère decryption requires a key. Use format: decrypt [data] [method] [key]";
+                        break;
+                    default:
+                        this.game.displayMessage(`Unknown decryption method: ${method}`, "error");
+                        this.game.displayPrompt();
+                        return;
+                }
+                
+                this.game.displayMessage(`Decrypted result: ${result}`, "success");
+                this.game.displayPrompt();
+            }
+            
+            submitCommand(args) {
+                if (args.length === 0) {
+                    this.game.displayMessage("Usage: submit [answer]", "error");
+                    this.game.displayPrompt();
+                    return;
+                }
+                
+                const answer = args.join(' ');
+                this.game.submitAnswer(answer);
+            }
+            
+            lsCommand() {
+                this.game.displayMessage("Files in current directory:", "system-message");
+                this.game.displayMessage("- network_logs.txt", "command");
+                this.game.displayMessage("- encrypted_data.bin", "command");
+                this.game.displayMessage("- firewall_config.conf", "command");
+                this.game.displayMessage("- user_access.log", "command");
+                this.game.displayPrompt();
+            }
+            
+            scanCommand() {
+                this.game.displayMessage("Scanning network...", "system-message");
+                setTimeout(() => {
+                    this.game.displayMessage("Open ports found:", "system-message");
+                    this.game.displayMessage("- Port 21: FTP", "command");
+                    this.game.displayMessage("- Port 22: SSH", "command");
+                    this.game.displayMessage("- Port 80: HTTP", "command");
+                    this.game.displayMessage("- Port 443: HTTPS", "command");
+                    this.game.displayPrompt();
+                }, 1000);
+            }
+            
+            connectCommand(args) {
+                if (args.length === 0) {
+                    this.game.displayMessage("Usage: connect [target]", "error");
+                    this.game.displayPrompt();
+                    return;
+                }
+                
+                const target = args[0];
+                this.game.displayMessage(`Connecting to ${target}...`, "system-message");
+                setTimeout(() => {
+                    this.game.displayMessage(`Connected to ${target}`, "success");
+                    this.game.displayPrompt();
+                }, 1500);
+            }
+            
+            clearCommand() {
+                this.game.gameDisplay.innerHTML = '';
+                this.game.displayPrompt();
+            }
+            
+            // Helper methods for decryption
+            binaryToText(binaryStr) {
+                // Remove spaces and split into 8-bit chunks
+                const cleanBinary = binaryStr.replace(/\s/g, '');
+                let result = '';
+                
+                for (let i = 0; i < cleanBinary.length; i += 8) {
+                    const byte = cleanBinary.substr(i, 8);
+                    const charCode = parseInt(byte, 2);
+                    result += String.fromCharCode(charCode);
+                }
+                
+                return result;
+            }
+            
+            caesarCipher(str, shift) {
+                return str.replace(/[a-zA-Z]/g, function(char) {
+                    const start = char <= 'Z' ? 65 : 97;
+                    return String.fromCharCode((char.charCodeAt(0) - start + shift) % 26 + start);
+                });
+            }
+            
+            hexToString(hex) {
+                let str = '';
+                for (let i = 0; i < hex.length; i += 2) {
+                    str += String.fromCharCode(parseInt(hex.substr(i, 2), 16));
+                }
+                return str;
+            }
+        }
+
+        // Level manager to handle level progression
+        class LevelManager {
+            constructor(game) {
+                this.game = game;
+            }
+            
+            getCurrentLevel() {
+                return this.game.levels[this.game.currentLevel];
+            }
+            
+            getNextLevel() {
+                if (this.game.currentLevel + 1 < this.game.levels.length) {
+                    return this.game.levels[this.game.currentLevel + 1];
+                }
+                return null;
+            }
+            
+            getLevelCount() {
+                return this.game.levels.length;
+            }
+        }
+
+        // Initialize the game when the page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            const game = new Game();
+            
+            // Handle command input
+            document.getElementById('command-input').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const input = document.getElementById('command-input');
+                    const command = input.value.trim();
+                    
+                    if (command) {
+                        game.processCommand(command);
+                        input.value = '';
+                    } else {
+                        game.displayPrompt();
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    // Handle command history navigation
+                    if (game.commandHistory.length > 0) {
+                        if (game.historyIndex > 0) {
+                            game.historyIndex--;
+                            document.getElementById('command-input').value = game.commandHistory[game.historyIndex];
+                        }
+                    }
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    // Handle command history navigation
+                    if (game.historyIndex < game.commandHistory.length - 1) {
+                        game.historyIndex++;
+                        document.getElementById('command-input').value = game.commandHistory[game.historyIndex];
+                    } else {
+                        game.historyIndex = game.commandHistory.length;
+                        document.getElementById('command-input').value = '';
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
